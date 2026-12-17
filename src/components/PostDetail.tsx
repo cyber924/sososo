@@ -429,7 +429,7 @@ export default function PostDetail({ post, onBack }: PostDetailProps) {
         </p>
 
         {/* Rich Post Body Content - Formatted dynamically */}
-        <div className="prose prose-neutral max-w-none font-serif text-base sm:text-lg md:text-xl leading-relaxed text-neutral-800 space-y-6 selection:bg-rose-500 selection:text-white">
+        <div data-milo-smart-article="" className="prose prose-neutral max-w-none font-serif text-base sm:text-lg md:text-xl leading-relaxed text-neutral-800 space-y-6 selection:bg-rose-500 selection:text-white">
           {renderFormattedContent(post.content)}
         </div>
 
