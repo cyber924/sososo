@@ -492,7 +492,7 @@ app.get('*', async (req: Request, res: Response) => {
     <script>
       window.__INITIAL_POST__ = null;
       window.__INITIAL_POSTS__ = ${safeJson(posts)};
-      window.__INITIAL_PAGE__ = ${safeJson(pageData)};
+      window.__INITIAL_PAGE__ = {posts:window.__INITIAL_POSTS__,post:null,renderedAt:${safeJson(pageData.renderedAt)}};
       window.__INITIAL_POST_NOT_FOUND__ = false;
       window.__INITIAL_SITE_URL__ = ${JSON.stringify(siteUrl)};
     </script>
