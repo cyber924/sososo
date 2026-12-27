@@ -7,6 +7,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Post } from '../types';
 import { ArrowLeft, Clock, Eye, Share2, Heart, MessageSquare, Sparkles, Check } from 'lucide-react';
 import ImageGuard from './ImageGuard';
+import { applySeo, articleSeo } from '../lib/seo';
 
 type MetricsConfig={version:2;projectId:'lunai-ai';apiKey:string;slotId:string;siteId:string};
 type Ad={id:string;headline:string;image:string;link:string;button:string;metricsConfig?:MetricsConfig};
@@ -69,122 +70,9 @@ export default function PostDetail({ post, onBack }: PostDetailProps) {
   const [hasLiked, setHasLiked] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Dynamic Client-side SEO update for SPA transitions
+  // Keep direct SSR pages and client navigation in sync.
   useEffect(() => {
-    const siteUrl = window.__INITIAL_SITE_URL__ || window.location.origin;
-    const canonicalUrl = `${siteUrl}/blog/${encodeURIComponent(post.id)}`;
-    const siteName = '소소한 웹진';
-    const pageTitle = `${post.title} | ${siteName}`;
-    const pageDesc = post.excerpt || post.subTitle || '소소한 웹진 프리미엄 에디토리얼 칼럼';
-
-    // 1. Title
-    document.title = pageTitle;
-
-    // 2. Canonical
-    let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (!canonicalLink) {
-      canonicalLink = document.createElement('link');
-      canonicalLink.rel = 'canonical';
-      document.head.appendChild(canonicalLink);
-    }
-    canonicalLink.href = canonicalUrl;
-
-    // Helper to update meta tag
-    const setMetaTag = (attrName: string, attrVal: string, content: string) => {
-      let el = document.querySelector<HTMLMetaElement>(`meta[${attrName}="${attrVal}"]`);
-      if (!el) {
-        el = document.createElement('meta');
-        el.setAttribute(attrName, attrVal);
-        document.head.appendChild(el);
-      }
-      el.content = content;
-    };
-
-    // 3. Meta descriptions & OpenGraph
-    setMetaTag('name', 'description', pageDesc);
-    setMetaTag('name', 'robots', 'index, follow');
-    setMetaTag('property', 'og:type', 'article');
-    setMetaTag('property', 'og:title', post.title);
-    setMetaTag('property', 'og:description', pageDesc);
-    setMetaTag('property', 'og:image', post.imageUrl);
-    setMetaTag('property', 'og:url', canonicalUrl);
-    setMetaTag('property', 'article:published_time', post.createdAt);
-    setMetaTag('property', 'article:modified_time', post.updatedAt || post.createdAt);
-
-    // 4. Schema.org BlogPosting & BreadcrumbList JSON-LD
-    const blogPostingData = {
-      "@context": "https://schema.org",
-      "@type": "BlogPosting",
-      "headline": post.title,
-      "description": pageDesc,
-      "image": post.imageUrl,
-      ...(post.createdAt ? { datePublished: post.createdAt } : {}),
-      ...((post.updatedAt || post.createdAt) ? { dateModified: post.updatedAt || post.createdAt } : {}),
-      "mainEntityOfPage": {
-        "@type": "WebPage",
-        "@id": canonicalUrl
-      },
-      "author": {
-        "@type": "Organization",
-        "name": siteName
-      },
-      "publisher": {
-        "@type": "Organization",
-        "name": siteName,
-        "url": siteUrl
-      }
-    };
-
-    const breadcrumbData = {
-      "@context": "https://schema.org",
-      "@type": "BreadcrumbList",
-      "itemListElement": [
-        {
-          "@type": "ListItem",
-          "position": 1,
-          "name": "홈",
-          "item": `${siteUrl}`
-        },
-        {
-          "@type": "ListItem",
-          "position": 2,
-          "name": post.category,
-          "item": `${siteUrl}`
-        },
-        {
-          "@type": "ListItem",
-          "position": 3,
-          "name": post.title,
-          "item": canonicalUrl
-        }
-      ]
-    };
-
-    let blogPostingScript = document.getElementById('seo-blog-posting') as HTMLScriptElement | null;
-    if (!blogPostingScript) {
-      blogPostingScript = document.createElement('script');
-      blogPostingScript.id = 'seo-blog-posting';
-      blogPostingScript.type = 'application/ld+json';
-      document.head.appendChild(blogPostingScript);
-    }
-    blogPostingScript.textContent = JSON.stringify(blogPostingData, null, 2);
-
-    let breadcrumbScript = document.getElementById('seo-breadcrumb') as HTMLScriptElement | null;
-    if (!breadcrumbScript) {
-      breadcrumbScript = document.createElement('script');
-      breadcrumbScript.id = 'seo-breadcrumb';
-      breadcrumbScript.type = 'application/ld+json';
-      document.head.appendChild(breadcrumbScript);
-    }
-    breadcrumbScript.textContent = JSON.stringify(breadcrumbData, null, 2);
-
-    return () => {
-      // Clean up post-specific JSON-LD scripts on unmount
-      const bp = document.getElementById('seo-blog-posting');
-      if (bp) bp.remove();
-      const bc = document.getElementById('seo-breadcrumb');
-      if (bc) bc.remove();
-    };
+    applySeo(articleSeo(window.__INITIAL_SITE_URL__ || window.location.origin, post));
   }, [post]);
 
   const handleLike = () => {
@@ -422,11 +310,10 @@ export default function PostDetail({ post, onBack }: PostDetailProps) {
             src={post.imageUrl}
             alt={post.title}
             className="w-full h-full object-cover"
+            fetchPriority="high"
+            decoding="async"
           />
         </div>
-        <p className="text-center text-xs text-neutral-400 italic mb-8">
-          출처: Unsplash (Premium Editorial Curation)
-        </p>
 
         {/* Rich Post Body Content - Formatted dynamically */}
         <div data-milo-smart-article="" className="prose prose-neutral max-w-none font-serif text-base sm:text-lg md:text-xl leading-relaxed text-neutral-800 space-y-6 selection:bg-rose-500 selection:text-white">
@@ -465,4 +352,5 @@ export default function PostDetail({ post, onBack }: PostDetailProps) {
     </article>
   );
 }
+
 

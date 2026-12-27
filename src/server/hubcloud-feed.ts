@@ -3,6 +3,7 @@
  * Firebase configuration and records completely independent of this feed.
  */
 import type { Post, CategoryType } from '../types.js';
+import { IMPORTED_EDITOR } from '../lib/seo.js';
 
 export const HUBCLOUD_ORIGIN = 'https://hubcloud.co.kr';
 export const HUBCLOUD_FIRESTORE = 'https://firestore.googleapis.com/v1/projects/studio-9240700230-1dd9a/databases/(default)/documents';
@@ -78,7 +79,7 @@ export function mapHubCloudDocument(document: any, now = Date.now()): HubCloudPo
     content,
     category: CATEGORIES[theme] || '사회',
     imageUrl: cover ? HUBCLOUD_ORIGIN + '/api/hub/' + encodeURIComponent(cover) : '',
-    author: '허브클라우드 에디터',
+    author: IMPORTED_EDITOR,
     createdAt: published, updatedAt: iso(d.updated) || published,
     readTime: `${Math.max(1, Math.round(content.length / 450))} min read`,
     featured: false, views: Number.isFinite(d.views) ? Math.max(0, Number(d.views)) : 0,

@@ -9,7 +9,7 @@ import PostCard from './components/PostCard';
 import PostDetail from './components/PostDetail';
 import ImageGuard from './components/ImageGuard';
 import { Post, CategoryType } from './types';
-import { fetchOriginalPostsFromHub } from './lib/firebase';
+import { applySeo, homeSeo, missingSeo } from './lib/seo';
 import { mockPosts } from './mockData';
 import { 
   Database, 
@@ -359,6 +359,7 @@ export default function App({ initialData }: { initialData?: InitialPageData } =
       // The original Firebase read remains the initial client-only fallback.
       if (showLoadingIndicator && !initialData) {
         try {
+          const { fetchOriginalPostsFromHub } = await import('./lib/firebase');
           const legacy = await fetchOriginalPostsFromHub();
           setPosts(legacy.length ? legacy : mockPosts);
           setIsLiveConnected(legacy.length > 0);
@@ -373,7 +374,9 @@ export default function App({ initialData }: { initialData?: InitialPageData } =
   };
 
   useEffect(() => {
-    loadHubPosts(!initialData);
+    // A successful home SSR already includes the complete feed; avoid a duplicate
+    // startup request. Direct detail/404 still fetch the list for returning home.
+    if (!initialData || initialData.post || initialData.notFound) void loadHubPosts(!initialData);
     // Automatically refresh open pages without resetting category or pagination.
     const refresh = () => { if (document.visibilityState === 'visible') void loadHubPosts(false); };
     const timer = window.setInterval(refresh, 60_000);
@@ -701,19 +704,6 @@ export default function App({ initialData }: { initialData?: InitialPageData } =
     setIsPostNotFound(false);
     if (typeof window !== 'undefined') {
       window.history.pushState(null, '', '/');
-      document.title = '소소한 웹진 | diskmo.co.kr - 깊이 있는 에디토리얼';
-      const descMeta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
-      if (descMeta) descMeta.content = '소소한 웹진은 전문적인 내용과 지식을 깊이 있게 전하는 프리미엄 명품 에디토리얼 웹진 서비스입니다.';
-      let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-      if (!canonicalLink) {
-        canonicalLink = document.createElement('link');
-        canonicalLink.rel = 'canonical';
-        document.head.appendChild(canonicalLink);
-      }
-      canonicalLink.href = window.__INITIAL_SITE_URL__ || window.location.origin;
-      const robotsMeta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
-      if (robotsMeta) robotsMeta.content = 'index, follow';
-
       setTimeout(() => {
         const listElement = document.getElementById('webzine-list');
         if (listElement) listElement.scrollIntoView({ behavior: 'auto' });
@@ -756,16 +746,11 @@ export default function App({ initialData }: { initialData?: InitialPageData } =
     };
   }, [posts, isLoading]);
 
-  // Client-side 404 SEO head management
+  // Restore the full homepage metadata after article navigation or browser Back.
   useEffect(() => {
-    if (isPostNotFound) {
-      document.title = '글을 찾을 수 없습니다 | 소소한 웹진';
-      const robotsMeta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
-      if (robotsMeta) robotsMeta.content = 'noindex, follow';
-      const canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-      if (canonicalLink) canonicalLink.remove(); // Strictly NO canonical for 404 page!
-    }
-  }, [isPostNotFound]);
+    if (isPostNotFound) applySeo(missingSeo());
+    else if (!selectedPost) applySeo(homeSeo(window.__INITIAL_SITE_URL__ || window.location.origin));
+  }, [isPostNotFound, selectedPost]);
 
   return (
     <div className="bg-[#FAF9F6] text-neutral-900 min-h-screen font-sans selection:bg-rose-500 selection:text-white">
@@ -969,6 +954,8 @@ export default function App({ initialData }: { initialData?: InitialPageData } =
                                     src={post.imageUrl} 
                                     alt={post.title}
                                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                    loading="lazy"
+                                    decoding="async"
                                   />
                                   {index < 3 && (
                                     <span className="absolute top-0 left-0 bg-rose-600 text-white text-[7px] sm:text-[8px] font-mono font-bold px-1 py-0.5 uppercase tracking-wider">
@@ -1573,6 +1560,8 @@ export default function App({ initialData }: { initialData?: InitialPageData } =
                           src={editorsPickPost.imageUrl} 
                           alt={editorsPickPost.title}
                           className="w-full h-full object-cover grayscale contrast-110 group-hover:grayscale-0 group-hover:scale-103 transition-all duration-700 ease-out"
+                          loading="lazy"
+                          decoding="async"
                         />
                       </div>
 

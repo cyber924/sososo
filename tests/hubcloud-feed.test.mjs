@@ -23,7 +23,7 @@ test('Hub Cloud public article normalized without private fields', () => {
   assert.equal(p.excerpt,'원본 요약');
   assert.match(p.content,/원본 도입\n\n여행 안내\n\n본문 첫 문단\n\n본문 두 번째 문단\n\n원본 설명\n\n원본 결론/);
   assert.deepEqual(p.tags,['여행','제주']);
-  assert.equal(p.author,'허브클라우드 에디터');
+  assert.equal(p.author,'디스크모 에디터');
   assert.ok(!('owner' in p));
 });
 test('private, drafts, deleted, scheduled, future and corrupt documents never enter feed',()=>{

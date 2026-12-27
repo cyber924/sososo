@@ -10,6 +10,7 @@ import path from 'path';
 import { renderPage } from '../src/server/render.js';
 import type { InitialPageData } from '../src/App.js';
 import type { Post as PostForRender } from '../src/types.js';
+import { SITE_NAME, homeSeo, articleSeo, missingSeo, type Seo } from '../src/lib/seo.js';
 import { getHubCloudPublicPosts, getHubCloudPost, isHubCloudId, mergePublicPosts } from '../src/server/hubcloud-feed.js';
 // Server reads use Firestore HTTPS directly: no browser TypeScript imports,
 // gRPC transport, service-account credentials, or offline cache fallback.
@@ -43,7 +44,6 @@ async function firestoreRequest(url: string, body?: any): Promise<any> {
 const sourceDirectory = process.cwd();
 
 const app = express();
-const SITE_NAME = '소소한 웹진';
 const PRODUCTION_URL = (process.env.SITE_URL || 'https://diskmo.co.kr').replace(/\/+$/, '');
 
 // Keep paths and query strings when the verified custom domain becomes primary.
@@ -178,6 +178,14 @@ async function getAllPublicPosts(): Promise<SanitizedPost[]> {
 function safeJson(value: any): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
 }
+function renderSeo(seo: Seo): string {
+  return [
+    `<title>${escapeHtml(seo.title)}</title>`,
+    ...(seo.canonical ? [`<link rel="canonical" href="${escapeHtml(seo.canonical)}" />`] : []),
+    ...seo.metas.map(meta => `<meta ${meta.attr}="${meta.key}" content="${escapeHtml(meta.value)}" />`),
+    ...seo.schemas.map(schema => `<script id="${schema.id}" type="application/ld+json">${safeJson(schema.data)}</script>`),
+  ].join('\n');
+}
 app.get(['/api/posts', '/posts', '/api/posts/'], async (_req, res) => {
   try { res.set('Cache-Control', 'public, max-age=60, s-maxage=60').json(await getAllPublicPosts()); }
   catch (error) { console.error('[Server] Public posts unavailable:', error); res.status(503).set('Cache-Control', 'no-store').json({ error: 'Public posts temporarily unavailable' }); }
@@ -307,14 +315,7 @@ app.get('/blog/:id', async (req: Request, res: Response) => {
     // Case A: Post not found
     if (!post) {
       const pageData: InitialPageData = { posts: [], post: null, notFound: true, renderedAt: new Date().toISOString() };
-      const notFoundHead = `
-    <title>글을 찾을 수 없습니다 | ${SITE_NAME}</title>
-    <meta name="description" content="요청하신 게시글이 존재하지 않거나 삭제되었습니다." />
-    <meta name="robots" content="noindex, follow" />
-    <meta property="og:title" content="글을 찾을 수 없습니다 | ${SITE_NAME}" />
-    <meta property="og:description" content="요청하신 게시글이 존재하지 않거나 삭제되었습니다." />
-    <meta property="og:type" content="website" />
-      `.trim();
+      const notFoundHead = renderSeo(missingSeo());
 
       const notFoundState = `
     <script>
@@ -326,90 +327,15 @@ app.get('/blog/:id', async (req: Request, res: Response) => {
       `.trim();
 
       let html = template;
-      html = html.replace(/<!-- SSR_HEAD_START -->[\s\S]*?<!-- SSR_HEAD_END -->/, notFoundHead);
-      html = html.replace(/<!-- SSR_BODY_STATE -->/, notFoundState);
+      html = html.replace(/<!-- SSR_HEAD_START -->[\s\S]*?<!-- SSR_HEAD_END -->/, () => notFoundHead);
+      html = html.replace(/<!-- SSR_BODY_STATE -->/, () => notFoundState);
 
-      html = html.replace('<div id="root"></div>', `<div id="root">${renderPage(pageData)}</div>`);
+      html = html.replace('<div id="root"></div>', () => `<div id="root">${renderPage(pageData)}</div>`);
       return res.status(404).send(html);
     }
 
-    // Case B: Post found
-    const safeId = encodeURIComponent(post.id);
-    const canonicalUrl = `${siteUrl}/blog/${safeId}`;
-    const pageTitle = `${post.title} | ${SITE_NAME}`;
-    const pageDescription = post.excerpt || post.subTitle || `${SITE_NAME} 프리미엄 에디토리얼 칼럼`;
-
-    const blogPostingJsonLd = {
-      "@context": "https://schema.org",
-      "@type": "BlogPosting",
-      "headline": post.title,
-      "description": pageDescription,
-      "image": post.imageUrl,
-      ...(post.createdAt ? { datePublished: post.createdAt } : {}),
-      ...(post.updatedAt ? { dateModified: post.updatedAt } : {}),
-      "mainEntityOfPage": {
-        "@type": "WebPage",
-        "@id": canonicalUrl
-      },
-      "author": {
-        "@type": "Organization",
-        "name": SITE_NAME
-      },
-      "publisher": {
-        "@type": "Organization",
-        "name": SITE_NAME,
-        "url": siteUrl
-      }
-    };
-
-    const breadcrumbJsonLd = {
-      "@context": "https://schema.org",
-      "@type": "BreadcrumbList",
-      "itemListElement": [
-        {
-          "@type": "ListItem",
-          "position": 1,
-          "name": "홈",
-          "item": `${siteUrl}`
-        },
-        {
-          "@type": "ListItem",
-          "position": 2,
-          "name": post.category,
-          "item": `${siteUrl}`
-        },
-        {
-          "@type": "ListItem",
-          "position": 3,
-          "name": post.title,
-          "item": canonicalUrl
-        }
-      ]
-    };
-
-    const postHead = `
-    <title>${escapeHtml(pageTitle)}</title>
-    <meta name="description" content="${escapeHtml(pageDescription)}" />
-    <link rel="canonical" href="${canonicalUrl}" />
-    <meta property="og:type" content="article" />
-    <meta property="og:title" content="${escapeHtml(post.title)}" />
-    <meta property="og:description" content="${escapeHtml(pageDescription)}" />
-    <meta property="og:image" content="${escapeHtml(post.imageUrl)}" />
-    <meta property="og:url" content="${canonicalUrl}" />
-    <meta property="article:published_time" content="${post.createdAt}" />
-    <meta property="article:modified_time" content="${post.updatedAt}" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="${escapeHtml(post.title)}" />
-    <meta name="twitter:description" content="${escapeHtml(pageDescription)}" />
-    <meta name="twitter:image" content="${escapeHtml(post.imageUrl)}" />
-    <meta name="robots" content="index, follow" />
-    <script id="seo-blog-posting" type="application/ld+json">
-${safeJson(blogPostingJsonLd)}
-    </script>
-    <script id="seo-breadcrumb" type="application/ld+json">
-${safeJson(breadcrumbJsonLd)}
-    </script>
-    `.trim();
+    // Case B: Post found. Use the same metadata as hydrated clients.
+    const postHead = renderSeo(articleSeo(siteUrl, post));
 
     const pageData: InitialPageData = { posts: [post as PostForRender], post: post as PostForRender, renderedAt: new Date().toISOString() };
     const postState = `
@@ -422,11 +348,11 @@ ${safeJson(breadcrumbJsonLd)}
     `.trim();
 
     let html = template;
-    html = html.replace(/<!-- SSR_HEAD_START -->[\s\S]*?<!-- SSR_HEAD_END -->/, postHead);
-    html = html.replace(/<!-- SSR_BODY_STATE -->/, postState);
-    html = html.replace('<div id="root"></div>', `<div id="root">${renderPage(pageData)}</div>`);
+    html = html.replace(/<!-- SSR_HEAD_START -->[\s\S]*?<!-- SSR_HEAD_END -->/, () => postHead);
+    html = html.replace(/<!-- SSR_BODY_STATE -->/, () => postState);
+    html = html.replace('<div id="root"></div>', () => `<div id="root">${renderPage(pageData)}</div>`);
 
-    return res.status(200).send(html);
+    return res.status(200).set('Cache-Control', 'public, max-age=0, s-maxage=30').send(html);
   } catch (err: any) {
     console.error('[Server] Blog page pre-render error:', err);
     res.status(503).set('Cache-Control', 'no-store').type('text/plain').send('Article temporarily unavailable');
@@ -477,27 +403,7 @@ app.get('*', async (req: Request, res: Response) => {
 </html>`;
     }
 
-    const homeHead = `
-    <title>${SITE_NAME} | diskmo.co.kr - 깊이 있는 에디토리얼</title>
-    <meta name="description" content="${SITE_NAME}은 전문적인 내용과 지식을 깊이 있게 전하는 프리미엄 명품 에디토리얼 웹진 서비스입니다." />
-    <link rel="canonical" href="${siteUrl}" />
-    <meta property="og:title" content="${SITE_NAME} | diskmo.co.kr - 깊이 있는 에디토리얼" />
-    <meta property="og:description" content="${SITE_NAME}은 전문적인 내용과 지식을 깊이 있게 전하는 프리미엄 명품 에디토리얼 웹진 서비스입니다." />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="${siteUrl}" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="robots" content="index, follow" />
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "NewsMediaOrganization",
-      "name": "${SITE_NAME}",
-      "url": "${siteUrl}",
-      "description": "전문적인 내용과 지식을 깊이 있게 전하는 프리미엄 명품 에디토리얼 웹진 서비스",
-      "inLanguage": "ko-KR"
-    }
-    </script>
-    `.trim();
+    const homeHead = renderSeo(homeSeo(siteUrl));
 
     const posts = await getAllPublicPosts();
     const pageData: InitialPageData = { posts: posts as PostForRender[], post: null, renderedAt: new Date().toISOString() };
@@ -513,22 +419,22 @@ app.get('*', async (req: Request, res: Response) => {
 
     let html = template;
     if (html.includes('<!-- SSR_HEAD_START -->')) {
-      html = html.replace(/<!-- SSR_HEAD_START -->[\s\S]*?<!-- SSR_HEAD_END -->/, homeHead);
+      html = html.replace(/<!-- SSR_HEAD_START -->[\s\S]*?<!-- SSR_HEAD_END -->/, () => homeHead);
     } else {
       html = html.replace('</head>', `${homeHead}\n</head>`);
     }
 
     if (html.includes('<!-- SSR_BODY_STATE -->')) {
-      html = html.replace(/<!-- SSR_BODY_STATE -->/, homeState);
+      html = html.replace(/<!-- SSR_BODY_STATE -->/, () => homeState);
     } else {
       html = html.replace('</body>', `${homeState}\n</body>`);
     }
 
     if (html.includes('<div id="root"></div>')) {
-      html = html.replace('<div id="root"></div>', `<div id="root">${renderPage(pageData)}</div>`);
+      html = html.replace('<div id="root"></div>', () => `<div id="root">${renderPage(pageData)}</div>`);
     }
 
-    res.status(200).send(html);
+    res.status(200).set('Cache-Control', 'public, max-age=0, s-maxage=30').send(html);
   } catch (e: any) {
     console.error('[Server] Catch-all error:', e);
     res.status(503).set('Cache-Control', 'no-store').type('text/plain').send('Public articles temporarily unavailable');
