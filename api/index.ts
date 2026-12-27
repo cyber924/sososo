@@ -10,6 +10,7 @@ import path from 'path';
 import { renderPage } from '../src/server/render.js';
 import type { InitialPageData } from '../src/App.js';
 import type { Post as PostForRender } from '../src/types.js';
+import { getHubCloudPublicPosts, getHubCloudPost, isHubCloudId, mergePublicPosts } from './hubcloud-feed.js';
 // Server reads use Firestore HTTPS directly: no browser TypeScript imports,
 // gRPC transport, service-account credentials, or offline cache fallback.
 const FIRESTORE_URL = 'https://firestore.googleapis.com/v1/projects/weather-49c44/databases/ai-studio-aiwebzineblog-dadec710-29d0-43c4-a8a2-3bed7e263772/documents';
@@ -129,13 +130,14 @@ function sanitizePost(document: any): SanitizedPost | null {
   };
 }
 async function getPostById(id: string): Promise<SanitizedPost | null> {
+  if (isHubCloudId(id)) return getHubCloudPost(id);
   const document = await firestoreRequest(`${FIRESTORE_URL}/posts/${encodeURIComponent(id)}`);
   return document ? sanitizePost(document) : null;
 }
 let cachedPosts: SanitizedPost[] | null = null;
 let cachedAt = 0;
 let pendingPosts: Promise<SanitizedPost[]> | null = null;
-async function getAllPublicPosts(): Promise<SanitizedPost[]> {
+async function getLegacyPublicPosts(): Promise<SanitizedPost[]> {
   if (cachedPosts && Date.now() - cachedAt < 60000) return cachedPosts;
   if (!pendingPosts) {
     pendingPosts = (async () => {
@@ -161,6 +163,17 @@ async function getAllPublicPosts(): Promise<SanitizedPost[]> {
     })().finally(() => { pendingPosts = null; });
   }
   return pendingPosts;
+}
+// Merge the two read-only sources on the server for HTML, API, RSS and sitemap.
+async function getAllPublicPosts(): Promise<SanitizedPost[]> {
+  const [legacy, hub] = await Promise.all([
+    getLegacyPublicPosts(),
+    getHubCloudPublicPosts().catch(error => {
+      console.warn('[Server] Hub Cloud public feed unavailable; preserving legacy articles:', error);
+      return [];
+    }),
+  ]);
+  return mergePublicPosts(legacy, hub.map(p => ({...p, updatedAt: p.updatedAt || p.createdAt})));
 }
 function safeJson(value: any): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
@@ -523,3 +536,4 @@ app.get('*', async (req: Request, res: Response) => {
 });
 
 export default app;
+

@@ -341,42 +341,49 @@ export default function App({ initialData }: { initialData?: InitialPageData } =
     return recommendedPortals.filter(p => p.category === recommendSubFilter);
   }, [recommendSubFilter, recommendedPortals]);
 
-  // Function to load posts from central hub
+  // The server merges both public sources. Never replace a successful merged
+  // result with the legacy-only client Firebase query.
   const loadHubPosts = async (showLoadingIndicator = true) => {
     if (showLoadingIndicator) setIsLoading(true);
-    let hubPosts: Post[] = [];
     try {
-      hubPosts = await fetchOriginalPostsFromHub();
-    } catch (error) {
-      console.error('Client Firebase posts fetch failed:', error);
-    }
-
-    if (!hubPosts || hubPosts.length === 0) {
-      try {
-        const response = await fetch('/api/posts');
-        if (response.ok) {
-          hubPosts = await response.json();
-        }
-      } catch (error) {
-        console.error('Server API posts fetch failed:', error);
-      }
-    }
-
-    if (hubPosts && hubPosts.length > 0) {
-      setPosts(hubPosts);
+      const response = await fetch('/posts', { cache: 'no-cache' });
+      if (!response.ok) throw new Error(`Public feed HTTP ${response.status}`);
+      const merged = await response.json();
+      if (!Array.isArray(merged)) throw new Error('Invalid public feed');
+      setPosts(merged);
       setIsLiveConnected(true);
-    } else if (!initialData) {
-      setPosts(mockPosts);
-      setIsLiveConnected(false);
+      setLastUpdatedTimestamp(new Date());
+    } catch (error) {
+      console.error('Server API posts fetch failed:', error);
+      // Keep the last successful SSR/merged result on a transient failure.
+      // The original Firebase read remains the initial client-only fallback.
+      if (showLoadingIndicator && !initialData) {
+        try {
+          const legacy = await fetchOriginalPostsFromHub();
+          setPosts(legacy.length ? legacy : mockPosts);
+          setIsLiveConnected(legacy.length > 0);
+        } catch {
+          setPosts(mockPosts);
+          setIsLiveConnected(false);
+        }
+      }
+    } finally {
+      if (showLoadingIndicator) setIsLoading(false);
     }
-    setLastUpdatedTimestamp(new Date());
-    if (showLoadingIndicator) setIsLoading(false);
   };
 
   useEffect(() => {
     loadHubPosts(!initialData);
+    // Automatically refresh open pages without resetting category or pagination.
+    const refresh = () => { if (document.visibilityState === 'visible') void loadHubPosts(false); };
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, []);
-  
+
   // Custom mock author list
   const authors = ['김민준 IT 평론가', '서지원 트렌드 연구원', '박태양 스포츠 칼럼니스트', '이지아 시니어 에디터'];
 
@@ -1691,4 +1698,5 @@ export default function App({ initialData }: { initialData?: InitialPageData } =
     </div>
   );
 }
+
 
