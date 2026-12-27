@@ -2,7 +2,7 @@
  * Read-only adapter for Hub Cloud's public journal. Keep the legacy DISKMO
  * Firebase configuration and records completely independent of this feed.
  */
-import type { Post, CategoryType } from '../src/types.js';
+import type { Post, CategoryType } from '../types.js';
 
 export const HUBCLOUD_ORIGIN = 'https://hubcloud.co.kr';
 export const HUBCLOUD_FIRESTORE = 'https://firestore.googleapis.com/v1/projects/studio-9240700230-1dd9a/databases/(default)/documents';

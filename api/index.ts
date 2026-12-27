@@ -10,7 +10,7 @@ import path from 'path';
 import { renderPage } from '../src/server/render.js';
 import type { InitialPageData } from '../src/App.js';
 import type { Post as PostForRender } from '../src/types.js';
-import { getHubCloudPublicPosts, getHubCloudPost, isHubCloudId, mergePublicPosts } from './hubcloud-feed.js';
+import { getHubCloudPublicPosts, getHubCloudPost, isHubCloudId, mergePublicPosts } from '../src/server/hubcloud-feed.js';
 // Server reads use Firestore HTTPS directly: no browser TypeScript imports,
 // gRPC transport, service-account credentials, or offline cache fallback.
 const FIRESTORE_URL = 'https://firestore.googleapis.com/v1/projects/weather-49c44/databases/ai-studio-aiwebzineblog-dadec710-29d0-43c4-a8a2-3bed7e263772/documents';

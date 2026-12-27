@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapHubCloudDocument, mergePublicPosts, getHubCloudPublicPosts, getHubCloudPost, isHubCloudId } from '../api/hubcloud-feed.ts';
+import { mapHubCloudDocument, mergePublicPosts, getHubCloudPublicPosts, getHubCloudPost, isHubCloudId } from '../src/server/hubcloud-feed.ts';
 
 const fixedNow = Date.parse('2026-12-27T00:00:00Z');
 const value = x => typeof x === 'number' ? {integerValue:String(x)} : {stringValue:x};
